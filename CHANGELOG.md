@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 ## [Unreleased]
+
+## [1.0.3] - 2026-12-28
+
 ### Removed
 - (no issue) - The install counter `itwcw-package-analytics` is gone from the dependencies.
 

@@ -47,11 +47,8 @@
     "type": "copy",
     "hooks": {}
   },
-  "dependencies": {
-    "itwcw-package-analytics": "^1.0.8"
-  },
   "devDependencies": {
     "mocha": "^11.7.6",
-    "prepare-package": "^2.1.0"
+    "prepare-package": "^2.3.0"
   }
 }

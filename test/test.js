@@ -47,6 +47,70 @@ describe(`${pkg.name}`, () => {
       assert.strictEqual(beautify.html(once), once);
     });
 
+    it('preserves one space between adjacent inline tags and keeps the paragraph together', () => {
+      const input = '<p><strong>strong</strong> <em>em</em></p>';
+
+      assert.strictEqual(beautify.html(input), input);
+      assert.strictEqual(beautify.html(beautify.html(input)), input);
+    });
+
+    it('does not add missing separators or duplicate a shared whitespace gap', () => {
+      const cases = [
+        ['<p><strong>A</strong><em>B</em></p>', '<p><strong>A</strong><em>B</em></p>'],
+        ['<p><strong>A</strong>  <em>B</em></p>', '<p><strong>A</strong> <em>B</em></p>'],
+        ['<p><strong>A</strong> <em>B</em><span>C</span></p>', '<p><strong>A</strong> <em>B</em><span>C</span></p>']
+      ];
+
+      cases.forEach(([input, expected]) => {
+        const once = beautify.html(input);
+
+        assert.strictEqual(once, expected);
+        assert.strictEqual(beautify.html(once), expected);
+      });
+    });
+
+    it('keeps ordinary text boundaries and inline-only paragraphs', () => {
+      const cases = [
+        '<p>Hello <strong>world</strong> friend</p>',
+        '<p><em>text</em></p>',
+        '<p><strong>one</strong> word</p>',
+        '<p>one <strong>word</strong></p>'
+      ];
+
+      cases.forEach((html) => {
+        assert.strictEqual(beautify.html(html), html);
+        assert.strictEqual(beautify.html(beautify.html(html)), html);
+      });
+
+      const nested = '<div><p><strong>A</strong> <em>B</em></p></div>';
+      const expected = '<div>\n    <p><strong>A</strong> <em>B</em></p>\n</div>';
+      assert.strictEqual(beautify.html(nested), expected);
+      assert.strictEqual(beautify.html(expected), expected);
+    });
+
+    it('preserves a separator for configured unformatted mark elements', () => {
+      const input = '<p><mark>A</mark> <mark>B</mark></p>';
+      const options = { unformatted: ['mark'] };
+
+      assert.strictEqual(beautify.html(input, options), input);
+      assert.strictEqual(beautify.html(beautify.html(input, options), options), input);
+    });
+
+    it('leaves unformatted block content and ordinary structural layout unchanged', () => {
+      assert.strictEqual(
+        beautify.html('<div><pre>  A\n B</pre>\n<pre>C</pre></div>'),
+        '<div><pre>  A\n B</pre>\n\n<pre>C</pre>\n</div>'
+      );
+      assert.strictEqual(
+        beautify.html('<div><p>hello</p><span>tail</span></div>'),
+        '<div>\n    <p>hello</p><span>tail</span>\n</div>'
+      );
+      assert.strictEqual(
+        beautify.html('<p><x-note>note</x-note><span>tail</span></p>', { unformatted: ['x-note', 'span'] }),
+        '<p>\n    <x-note>note</x-note><span>tail</span>\n</p>'
+      );
+    });
+
   });
 
   describe('.css()', () => {

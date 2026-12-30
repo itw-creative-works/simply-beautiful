@@ -85,9 +85,11 @@
     };
     this.tag_type = '';
     this.token_text = this.last_token = this.last_text = this.token_type = '';
+    this.unformatted_space = -1; //Index of a source whitespace gap already printed.
 
     this.Utils = { //Uilities made available to the various functions
       whitespace: "\n\r\t ".split(''),
+      inline_tag: ['a', 'span', 'bdo', 'em', 'strong', 'dfn', 'code', 'samp', 'kbd', 'var', 'cite', 'abbr', 'acronym', 'q', 'sub', 'sup', 'tt', 'i', 'b', 'big', 'small', 'u', 's', 'strike', 'font', 'ins', 'del', 'mark'],
       single_token: 'br,input,link,meta,!doctype,basefont,base,area,hr,wbr,param,img,isindex,?xml,embed,?php,?,?='.split(','), //all the single tags for HTML
       extra_liners: 'head,body,/html'.split(','), //for tags that need a line of whitespace before them
       in_array: function (what, arr) {
@@ -269,13 +271,23 @@
       else if (this.Utils.in_array(tag_check, unformatted)) { // do not reformat the "unformatted" tags
         var comment = this.get_unformatted('</'+tag_check+'>', tag_complete); //...delegate to get_unformatted function
         content.push(comment);
-        // Preserve collapsed whitespace either before or after this tag.
-        if (tag_start > 0 && this.Utils.in_array(this.input.charAt(tag_start - 1), this.Utils.whitespace)){
+        // Preserve whitespace at the boundaries, but don't print the same
+        // gap twice when adjacent unformatted inline tags share it.
+        var inline = this.Utils.in_array(tag_check, this.Utils.inline_tag);
+        var gap_start = tag_start;
+        while (gap_start > 0 && this.Utils.in_array(this.input.charAt(gap_start - 1), this.Utils.whitespace)) {
+            gap_start--;
+        }
+        if (gap_start < tag_start && (!inline || gap_start !== this.unformatted_space)) {
             content.splice(0, 0, this.input.charAt(tag_start - 1));
         }
+        this.unformatted_space = -1;
         tag_end = this.pos - 1;
         if (this.Utils.in_array(this.input.charAt(tag_end + 1), this.Utils.whitespace)){
             content.push(this.input.charAt(tag_end + 1));
+            if (inline) {
+                this.unformatted_space = tag_end + 1;
+            }
         }
         this.tag_type = 'SINGLE';
       }
@@ -394,6 +406,36 @@
       }
     }
 
+    // An unformatted phrasing element at the end of an inline-only paragraph
+    // is content, not a structural child that needs a separate closing line.
+    this.is_inline_paragraph_end = function (tag_name) {
+      if (tag_name.toLowerCase() !== 'p' || !this.output.length) {
+        return false;
+      }
+      var last = this.output[this.output.length - 1].match(/^\s*<([a-z]+)(?:\s|>)/i);
+      if (!last || !this.Utils.in_array(last[1].toLowerCase(), this.Utils.inline_tag) ||
+          !this.Utils.in_array(last[1].toLowerCase(), unformatted)) {
+        return false;
+      }
+
+      // Structural children start a new output line. Don't put the closing
+      // paragraph on the inline content's line if a child was formatted.
+      for (var i = this.output.length - 1; i >= 0; i--) {
+        if (this.output[i] === '\n') {
+          return false;
+        }
+        if (/^<p(?:\s|>)/i.test(this.output[i])) {
+          return true;
+        }
+        var earlier = this.output[i].match(/^\s*<\/?([a-z][a-z0-9:-]*)(?:[\s/>])/i);
+        if (earlier && (!this.Utils.in_array(earlier[1].toLowerCase(), this.Utils.inline_tag) ||
+            !this.Utils.in_array(earlier[1].toLowerCase(), unformatted))) {
+          return false;
+        }
+      }
+      return false;
+    }
+
     this.get_full_indent = function (level) {
       level = this.indent_level + level || 0;
       if (level < 1)
@@ -484,7 +526,8 @@
         if (multi_parser.last_token === 'TK_CONTENT' && multi_parser.last_text === '') {
             var tag_name = multi_parser.token_text.match(/\w+/)[0];
             var tag_extracted_from_last_output = multi_parser.output[multi_parser.output.length -1].match(/<\s*(\w+)/);
-            if (tag_extracted_from_last_output === null || tag_extracted_from_last_output[1] !== tag_name)
+            if ((tag_extracted_from_last_output === null || tag_extracted_from_last_output[1] !== tag_name) &&
+                !multi_parser.is_inline_paragraph_end(tag_name))
                 multi_parser.print_newline(true, multi_parser.output);
         }
         multi_parser.print_token(multi_parser.token_text);
